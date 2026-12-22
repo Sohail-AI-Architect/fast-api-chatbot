@@ -1,43 +1,52 @@
-from fastapi import APIRouter
-from fastapi.responses import StreamingResponse
-from app.schemas.chat import ChatRequest, ChatResponse
-from app.services.gemini import get_gemini_response
+import os
 import time
-import json
+from collections.abc import Iterator
+
+from fastapi import APIRouter, Response
+from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
+
+from app.schemas.chat import ChatMode, ChatRequest, ChatResponse
+from app.services.gemini import generate_reply, get_smart_fallback_response
 
 router = APIRouter()
 
-def stream_response(prompt: str):
-    """Generator function that yields response chunks for streaming"""
+STREAM_DELAY_SECONDS = float(os.getenv("STREAM_DELAY_MS", "14")) / 1000
+
+
+async def _reply_for(prompt: str) -> tuple[str, ChatMode]:
+    """Get a reply, falling back to Smart Mode if anything unexpected happens."""
     try:
-        # Get full response from Gemini
-        full_response = get_gemini_response(prompt)
+        return await run_in_threadpool(generate_reply, prompt)
+    except Exception:  # pragma: no cover - defensive guard for unexpected failures
+        return get_smart_fallback_response(prompt), "fallback"
 
-        # Stream word by word
-        words = full_response.split()
-        for i, word in enumerate(words):
-            # Add space after word (except last word)
-            chunk = word + (" " if i < len(words) - 1 else "")
-            yield chunk
-            time.sleep(0.03)  # Small delay for smooth streaming effect
 
-    except Exception as e:
-        # If anything fails, stream error message
-        error_msg = "I apologize, but I encountered an error. Please try again."
-        for word in error_msg.split():
-            yield word + " "
-            time.sleep(0.03)
+def _stream_words(text: str) -> Iterator[str]:
+    words = text.split()
+    for index, word in enumerate(words):
+        yield word + (" " if index < len(words) - 1 else "")
+        if STREAM_DELAY_SECONDS > 0:
+            time.sleep(STREAM_DELAY_SECONDS)
 
-@router.post("/chat/stream")
-async def chat_stream(req: ChatRequest):
-    """Streaming endpoint for real-time responses"""
-    return StreamingResponse(
-        stream_response(req.message),
-        media_type="text/plain"
-    )
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat(req: ChatRequest):
-    """Non-streaming endpoint (kept for backward compatibility)"""
-    reply = get_gemini_response(req.message)
-    return {"response": reply}
+async def chat(req: ChatRequest, response: Response) -> ChatResponse:
+    """Return a complete assistant reply with its mode (``ai`` or ``fallback``)."""
+    response.headers["Cache-Control"] = "no-store"
+    reply, mode = await _reply_for(req.message)
+    return ChatResponse(response=reply, mode=mode)
+
+
+@router.post("/chat/stream")
+async def chat_stream(req: ChatRequest) -> StreamingResponse:
+    """Stream a reply word by word as plain text, with the mode in a header."""
+    reply, mode = await _reply_for(req.message)
+    return StreamingResponse(
+        _stream_words(reply),
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "X-AetherChat-Mode": mode,
+            "Cache-Control": "no-store",
+        },
+    )

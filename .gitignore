@@ -1,24 +1,41 @@
-# Backend
-backend/venv/
-backend/__pycache__/
-backend/**/__pycache__/
+# Environment files (never commit real values; keep .env.example templates)
+.env
+.env.*
+!.env.example
 backend/.env
-backend/*.pyc
-backend/.pytest_cache/
+frontend/.env
+frontend/.env.local
+frontend/.env.*
+!frontend/.env.example
 
-# Frontend
+# Python / backend
+backend/venv/
+backend/.venv/
+backend/**/__pycache__/
+backend/__pycache__/
+*.py[cod]
+backend/.pytest_cache/
+backend/.ruff_cache/
+backend/.mypy_cache/
+backend/*.db
+backend/*.sqlite3
+
+# Node / frontend
 frontend/node_modules/
 frontend/.next/
 frontend/out/
 frontend/build/
-frontend/.env.local
-frontend/.env.development.local
-frontend/.env.test.local
-frontend/.env.production.local
+frontend/next-env.d.ts
+frontend/*.tsbuildinfo
+frontend/coverage/
 
-# General
+# Editors, OS and logs
 .DS_Store
+Thumbs.db
+.idea/
+.vscode/
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+pnpm-debug.log*

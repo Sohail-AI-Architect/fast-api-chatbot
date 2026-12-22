@@ -1,15 +1,38 @@
+import os
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
 from app.routes.chat import router as chat_router
-from dotenv import load_dotenv
+from app.services.gemini import is_ai_configured
 
 load_dotenv()
 
-app = FastAPI()
+SERVICE_NAME = "AetherChat"
+DEFAULT_CORS_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000"
+
+
+def get_cors_origins() -> list[str]:
+    raw = os.getenv("CORS_ORIGINS", DEFAULT_CORS_ORIGINS)
+    origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
+    if origins:
+        return origins
+    return [origin.strip() for origin in DEFAULT_CORS_ORIGINS.split(",")]
+
+
+app = FastAPI(
+    title="AetherChat API",
+    description=(
+        "Backend for AetherChat, a polished AI chatbot. Uses Google Gemini when a "
+        "GEMINI_API_KEY is configured and falls back to helpful Smart Mode replies otherwise."
+    ),
+    version="1.0.0",
+)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=get_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -17,6 +40,16 @@ app.add_middleware(
 
 app.include_router(chat_router, prefix="/api")
 
+
 @app.get("/")
-async def root():
-    return {"message": "Chatbot API is running"}
+async def root() -> dict[str, str]:
+    return {"name": "AetherChat API", "status": "running", "docs": "/docs"}
+
+
+@app.get("/health")
+async def health() -> dict[str, object]:
+    return {
+        "status": "ok",
+        "service": SERVICE_NAME,
+        "ai_configured": is_ai_configured(),
+    }
