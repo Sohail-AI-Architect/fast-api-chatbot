@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 import type { ChatMode, Message } from "@/types/chat";
 
@@ -68,28 +69,29 @@ function formatTime(): string {
 function AssistantMarkdown({ text }: { text: string }) {
   return (
     <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
       components={{
-        p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
+        p: ({ children }) => <p className="mb-3 whitespace-pre-wrap leading-relaxed last:mb-0">{children}</p>,
         strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
         em: ({ children }) => <em className="italic text-ink/80">{children}</em>,
         ul: ({ children }) => (
-          <ul className="mb-2 list-disc space-y-1 pl-5 last:mb-0">{children}</ul>
+          <ul className="mb-3 list-disc space-y-1.5 pl-5 last:mb-0">{children}</ul>
         ),
         ol: ({ children }) => (
-          <ol className="mb-2 list-decimal space-y-1 pl-5 last:mb-0">{children}</ol>
+          <ol className="mb-3 list-decimal space-y-1.5 pl-5 last:mb-0">{children}</ol>
         ),
         li: ({ children }) => <li className="leading-relaxed">{children}</li>,
         h1: ({ children }) => (
-          <h3 className="mb-2 mt-3 font-display text-xl text-ink first:mt-0">{children}</h3>
+          <h3 className="mb-2 mt-4 font-display text-xl text-ink first:mt-0">{children}</h3>
         ),
         h2: ({ children }) => (
-          <h4 className="mb-2 mt-3 text-base font-semibold text-ink first:mt-0">{children}</h4>
+          <h4 className="mb-2 mt-4 text-base font-semibold text-ink first:mt-0">{children}</h4>
         ),
         h3: ({ children }) => (
           <h5 className="mb-1.5 mt-3 text-sm font-semibold text-ink first:mt-0">{children}</h5>
         ),
         blockquote: ({ children }) => (
-          <blockquote className="mb-2 border-l-2 border-aether/40 pl-3 italic text-ink/70 last:mb-0">
+          <blockquote className="mb-3 border-l-2 border-aether/40 pl-3 italic text-ink/70 last:mb-0">
             {children}
           </blockquote>
         ),
@@ -103,8 +105,21 @@ function AssistantMarkdown({ text }: { text: string }) {
             {children}
           </a>
         ),
+        hr: () => <hr className="my-3 border-line" />,
+        table: ({ children }) => (
+          <div className="mb-3 overflow-x-auto last:mb-0">
+            <table className="min-w-full border-collapse text-left text-[13px]">{children}</table>
+          </div>
+        ),
+        thead: ({ children }) => <thead className="bg-aether-soft/60 text-ink">{children}</thead>,
+        tbody: ({ children }) => <tbody className="divide-y divide-line">{children}</tbody>,
+        tr: ({ children }) => <tr className="align-top">{children}</tr>,
+        th: ({ children }) => (
+          <th className="border border-line px-3 py-2 font-semibold">{children}</th>
+        ),
+        td: ({ children }) => <td className="border border-line px-3 py-2 text-ink/85">{children}</td>,
         pre: ({ children }) => (
-          <pre className="mb-2 overflow-x-auto rounded-xl bg-ink px-4 py-3 text-[13px] leading-relaxed text-cream last:mb-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:font-mono [&_code]:text-[13px] [&_code]:text-cream">
+          <pre className="mb-3 overflow-x-auto rounded-xl bg-ink px-4 py-3 text-[13px] leading-relaxed text-cream last:mb-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:font-mono [&_code]:text-[13px] [&_code]:text-cream">
             {children}
           </pre>
         ),
@@ -132,7 +147,7 @@ function TypingIndicator() {
           />
         ))}
       </span>
-      <span className="text-xs font-medium italic">AetherChat is thinking…</span>
+      <span className="text-xs font-medium italic">AetherChat is thinking...</span>
     </div>
   );
 }
@@ -157,7 +172,9 @@ export default function ChatBox() {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    const nextHeight = Math.min(el.scrollHeight, 160);
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > 160 ? "auto" : "hidden";
   }, [input]);
 
   const sendMessage = async (override?: string) => {
@@ -349,7 +366,7 @@ export default function ChatBox() {
                 How can I help you today?
               </h2>
               <p className="mt-3 max-w-lg text-sm leading-relaxed text-ink/65 sm:text-[15px]">
-                Ask anything — from quick explanations to polished drafts. AetherChat adapts to
+                Ask anything - from quick explanations to polished drafts. AetherChat adapts to
                 your pace and keeps the conversation flowing.
               </p>
 
@@ -377,7 +394,7 @@ export default function ChatBox() {
               </div>
 
               <p className="mt-5 text-xs text-ink/45">
-                Powered by Google Gemini when configured · Smart Mode fallback always available
+                Powered by Groq/Gemini when configured · Smart Mode fallback always available
               </p>
             </div>
           ) : (
@@ -474,9 +491,9 @@ export default function ChatBox() {
               value={input}
               onChange={(event) => setInput(event.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Ask AetherChat anything…"
+              placeholder="Ask AetherChat anything..."
               disabled={isLoading}
-              className="max-h-40 min-h-[52px] min-w-0 flex-1 resize-none rounded-2xl border border-line bg-white px-4 py-3.5 text-base leading-relaxed text-ink shadow-sm outline-none transition placeholder:text-ink/35 focus:border-aether/50 focus:ring-2 focus:ring-aether/15 disabled:cursor-not-allowed disabled:bg-white/60 sm:text-[15px]"
+              className="max-h-40 min-h-[52px] min-w-0 flex-1 resize-none overflow-y-hidden rounded-2xl border border-line bg-white px-4 py-3.5 text-base leading-relaxed text-ink shadow-sm outline-none transition placeholder:text-ink/35 focus:border-aether/50 focus:ring-2 focus:ring-aether/15 disabled:cursor-not-allowed disabled:bg-white/60 sm:text-[15px]"
             />
             <button
               type="submit"

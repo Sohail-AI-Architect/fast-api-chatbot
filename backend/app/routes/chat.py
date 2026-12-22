@@ -1,4 +1,5 @@
 import os
+import re
 import time
 from collections.abc import Iterator
 
@@ -23,9 +24,11 @@ async def _reply_for(prompt: str) -> tuple[str, ChatMode]:
 
 
 def _stream_words(text: str) -> Iterator[str]:
-    words = text.split()
-    for index, word in enumerate(words):
-        yield word + (" " if index < len(words) - 1 else "")
+    """Yield reply chunks while preserving newlines and table formatting."""
+    # Preserve whitespace (including newlines) so Markdown tables/lists render correctly.
+    tokens = re.findall(r"\S+\s*", text)
+    for token in tokens:
+        yield token
         if STREAM_DELAY_SECONDS > 0:
             time.sleep(STREAM_DELAY_SECONDS)
 
