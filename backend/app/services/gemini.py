@@ -1,9 +1,13 @@
 """AetherChat's AI service layer.
 
-Calls the Google Gemini REST API when ``GEMINI_API_KEY`` is configured, and
-falls back to helpful local replies (Smart Mode) when the key is missing or the
-upstream service is unavailable. The chat endpoints therefore always return a
-graceful answer instead of failing with a 500 error.
+Provider precedence:
+1. Groq (OpenAI-compatible chat completions) when ``GROQ_API_KEY`` is set.
+2. Google Gemini when ``GEMINI_API_KEY`` is set.
+3. Smart Mode, a local fallback that keeps replies helpful.
+
+If the preferred live provider fails (quota, network error, bad response), the
+next configured provider is tried before falling back to Smart Mode. The chat
+endpoints therefore always return a graceful answer instead of a 500 error.
 """
 
 from __future__ import annotations
@@ -12,6 +16,7 @@ import logging
 import os
 import re
 import time
+from typing import Literal
 
 import requests
 from dotenv import load_dotenv
@@ -21,6 +26,11 @@ from app.schemas.chat import ChatMode
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+
+Provider = Literal["groq", "gemini"]
+
+DEFAULT_GROQ_MODEL = "llama-3.1-8b-instant"
+GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 DEFAULT_MODELS = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite")
 API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -34,19 +44,51 @@ SYSTEM_INSTRUCTION = (
 )
 
 
-def get_api_key() -> str | None:
+def get_groq_api_key() -> str | None:
+    """Return the configured Groq API key, or ``None`` when it is unset."""
+    key = os.getenv("GROQ_API_KEY", "").strip()
+    return key or None
+
+
+def get_gemini_api_key() -> str | None:
     """Return the configured Gemini API key, or ``None`` when it is unset."""
     key = os.getenv("GEMINI_API_KEY", "").strip()
     return key or None
 
 
+def get_api_key() -> str | None:
+    """Backward-compatible alias for the Gemini API key."""
+    return get_gemini_api_key()
+
+
+def get_configured_providers() -> list[Provider]:
+    """Return configured live providers in preference order."""
+    providers: list[Provider] = []
+    if get_groq_api_key():
+        providers.append("groq")
+    if get_gemini_api_key():
+        providers.append("gemini")
+    return providers
+
+
+def get_provider() -> str:
+    """Return the primary provider name, or ``"smart"`` when none is configured."""
+    providers = get_configured_providers()
+    return providers[0] if providers else "smart"
+
+
 def is_ai_configured() -> bool:
-    """Whether live Gemini responses are available in the current environment."""
-    return get_api_key() is not None
+    """Whether any live AI provider is available in the current environment."""
+    return bool(get_configured_providers())
+
+
+def get_groq_model() -> str:
+    """Return the configured Groq model, defaulting to a fast instruction model."""
+    return os.getenv("GROQ_MODEL", "").strip() or DEFAULT_GROQ_MODEL
 
 
 def get_models() -> list[str]:
-    """Return the model precedence list, allowing an optional environment override."""
+    """Return the Gemini model precedence list, allowing an env override."""
     override = os.getenv("GEMINI_MODEL", "").strip()
     return [override] if override else list(DEFAULT_MODELS)
 
@@ -56,13 +98,13 @@ def _has_word(text: str, *words: str) -> bool:
 
 
 def get_smart_fallback_response(prompt: str) -> str:
-    """Return a helpful local reply when the Gemini API is not available."""
+    """Return a helpful local reply when no live AI provider is available."""
     prompt_lower = prompt.lower()
 
     if any(phrase in prompt_lower for phrase in ["who are you", "what are you", "your name", "about yourself"]):
         return (
             "I'm **AetherChat**, an AI assistant built with FastAPI and Next.js. "
-            "When a Gemini API key is configured I use Google Gemini for open-ended answers; "
+            "When a Groq or Gemini API key is configured I use a live model for open-ended answers; "
             "without one I switch to Smart Mode and answer common questions locally."
         )
 
@@ -114,18 +156,18 @@ def get_smart_fallback_response(prompt: str) -> str:
         prompt_lower, "calculate", "math", "sum"
     ):
         return (
-            "I'm running in Smart Mode, so complex calculations need the Gemini API to be configured. "
-            "Ask a straightforward question and I'll do my best to help."
+            "I'm running in Smart Mode, so complex calculations need an AI provider key "
+            "(Groq or Gemini) to be configured. Ask a straightforward question and I'll do my best to help."
         )
 
     return (
         f"I'm running in **Smart Mode**, so I can't fully answer *\"{prompt.strip()}\"* right now. "
-        "Add a `GEMINI_API_KEY` to unlock full Gemini responses, or try asking about programming, "
-        "AI, or one of the suggested prompts."
+        "Add a `GROQ_API_KEY` (or `GEMINI_API_KEY`) to unlock full AI responses, or try asking about "
+        "programming, AI, or one of the suggested prompts."
     )
 
 
-def _extract_text(response: requests.Response) -> str:
+def _extract_gemini_text(response: requests.Response) -> str:
     try:
         data = response.json()
     except ValueError:
@@ -148,13 +190,86 @@ def _extract_text(response: requests.Response) -> str:
     return ""
 
 
+def _extract_groq_text(response: requests.Response) -> str:
+    try:
+        data = response.json()
+    except ValueError:
+        return ""
+    if not isinstance(data, dict):
+        return ""
+    choices = data.get("choices") or []
+    for choice in choices:
+        if not isinstance(choice, dict):
+            continue
+        message = choice.get("message") or {}
+        if not isinstance(message, dict):
+            continue
+        content = message.get("content")
+        if isinstance(content, str) and content.strip():
+            return content.strip()
+    return ""
+
+
+def call_groq_api(prompt: str, retries: int = MAX_RETRIES) -> tuple[str, bool]:
+    """Call Groq's OpenAI-compatible chat completions endpoint.
+
+    Returns ``(response_text, used_groq)``. The API key is sent in the
+    ``Authorization`` header so it never appears in request URLs or logs.
+    """
+    api_key = get_groq_api_key()
+    if not api_key:
+        return "", False
+
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+    payload = {
+        "model": get_groq_model(),
+        "messages": [
+            {"role": "system", "content": SYSTEM_INSTRUCTION},
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": 0.7,
+        "max_tokens": 1024,
+    }
+
+    attempts = max(1, retries)
+    for attempt in range(attempts):
+        try:
+            response = requests.post(
+                GROQ_API_URL,
+                headers=headers,
+                json=payload,
+                timeout=REQUEST_TIMEOUT_SECONDS,
+            )
+        except requests.exceptions.RequestException:
+            if attempt < attempts - 1:
+                time.sleep(0.4 * (attempt + 1))
+            continue
+
+        if response.status_code == 200:
+            text = _extract_groq_text(response)
+            if text:
+                return text, True
+            break
+
+        if response.status_code in {400, 401, 403, 404, 429, 503}:
+            break
+
+        if attempt < attempts - 1:
+            time.sleep(0.4 * (attempt + 1))
+
+    return "", False
+
+
 def call_gemini_api(prompt: str, retries: int = MAX_RETRIES) -> tuple[str, bool]:
     """Call the Gemini API, trying models in preference order.
 
     Returns ``(response_text, used_gemini)``. The API key is sent in the
     ``x-goog-api-key`` header so it never appears in request URLs or logs.
     """
-    api_key = get_api_key()
+    api_key = get_gemini_api_key()
     if not api_key:
         return "", False
 
@@ -185,7 +300,7 @@ def call_gemini_api(prompt: str, retries: int = MAX_RETRIES) -> tuple[str, bool]
                 continue
 
             if response.status_code == 200:
-                text = _extract_text(response)
+                text = _extract_gemini_text(response)
                 if text:
                     return text, True
                 break
@@ -199,15 +314,26 @@ def call_gemini_api(prompt: str, retries: int = MAX_RETRIES) -> tuple[str, bool]
     return "", False
 
 
+def _try_provider(provider: Provider, prompt: str) -> str | None:
+    """Call one live provider and return its text, or ``None`` on failure."""
+    try:
+        if provider == "groq":
+            text, used_provider = call_groq_api(prompt)
+        else:
+            text, used_provider = call_gemini_api(prompt)
+        return text if used_provider and text else None
+    except Exception:  # pragma: no cover - defensive guard for unexpected failures
+        logger.exception("Unexpected %s error; trying next provider", provider)
+        return None
+
+
 def generate_reply(prompt: str) -> tuple[str, ChatMode]:
     """Return ``(reply, mode)`` where mode is ``"ai"`` or ``"fallback"``."""
     cleaned = prompt.strip()
-    try:
-        response, is_from_gemini = call_gemini_api(cleaned)
-        if is_from_gemini and response:
+    for provider in get_configured_providers():
+        response = _try_provider(provider, cleaned)
+        if response:
             return response, "ai"
-    except Exception:  # pragma: no cover - defensive guard for unexpected failures
-        logger.exception("Unexpected Gemini error; using Smart Mode fallback")
     return get_smart_fallback_response(cleaned), "fallback"
 
 
