@@ -1,68 +1,96 @@
 # AetherChat
 
-[![CI](https://github.com/Sohail-AI-Architect/fast-api-chatbot/actions/workflows/ci.yml/badge.svg)](https://github.com/Sohail-AI-Architect/fast-api-chatbot/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-4f46d6.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](backend/requirements.txt)
-[![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](frontend/package.json)
+<p align="center">
+  <strong>Intelligent AI Assistant &mdash; calm, fast, and resilient by design.</strong>
+</p>
 
-**AetherChat** is a polished, production-minded AI chat application: a **FastAPI** backend that streams answers from **Groq** or **Google Gemini** when a key is configured, paired with a calm, modern **Next.js + Tailwind CSS** interface that never crashes when the AI service is offline or unconfigured.
+<p align="center">
+  <a href="https://aetherchat-beta.vercel.app"><img alt="Live Demo" src="https://img.shields.io/badge/Live%20Demo-aetherchat--beta.vercel.app-4f46d6?style=for-the-badge&logo=vercel&logoColor=white" /></a>
+  <a href="https://github.com/Sohail-AI-Architect/fast-api-chatbot/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Sohail-AI-Architect/fast-api-chatbot/actions/workflows/ci.yml/badge.svg" /></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-0f8f83.svg" /></a>
+  <img alt="Next.js" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white" />
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white" />
+  <img alt="Groq" src="https://img.shields.io/badge/Groq-AI-F55036?logo=groq&logoColor=white" />
+</p>
 
-> **Always answers, gracefully.** With a `GROQ_API_KEY`, AetherChat uses Groq's OpenAI-compatible chat completions API (default `llama-3.1-8b-instant`, or `GROQ_MODEL` if set). Without Groq — or if it fails — it tries Google Gemini with `GEMINI_API_KEY`. If neither is available, or the upstream API is slow, rate-limited, or unreachable, it switches to **Smart Mode**, a local fallback that keeps the conversation useful instead of returning a 500 error.
-
----
-
-## Features
-
-- **Elegant chat UI** — refined warm-ivory palette, editorial serif wordmark, responsive desktop and mobile layout, soft shadows, hover states, and reduced-motion support.
-- **Real streaming replies** — words arrive progressively with a typing indicator while AetherChat thinks.
-- **Clear conversation state** — timestamps, quick-prompt chips, suggestion cards, message log with accessible live region, and one-click **New chat** reset.
-- **Graceful fallback everywhere** — missing API key, exhausted quota, network failure, or an offline backend all produce a friendly message instead of a broken screen.
-- **Streaming and non-streaming APIs** — `POST /api/chat/stream` for real-time UI and `POST /api/chat` for simple JSON clients.
-- **Strict input validation** — Pydantic trims and bounds messages (1–4000 characters), rejecting blank or oversized payloads with `422`.
-- **Dual live providers with priority** — Groq is preferred when `GROQ_API_KEY` is set; Gemini is used when Groq is unset or fails; Smart Mode catches everything else.
-- **Security-minded defaults** — API keys travel in request headers (Groq `Authorization: Bearer`, Gemini `x-goog-api-key`) and never in URLs, CORS origins are configurable, secrets stay in environment variables, and error handlers never leak stack traces.
-- **Tested and automated** — pytest suite with mocked Groq and Gemini responses plus CI jobs for hygiene, backend tests, frontend lint, type check, and production build.
+<p align="center">
+  <a href="https://aetherchat-beta.vercel.app"><strong>Live App</strong></a> ?
+  <a href="https://aetherchat-api.vercel.app/health"><strong>API Health</strong></a> ?
+  <a href="https://aetherchat-api.vercel.app/docs"><strong>API Docs</strong></a> ?
+  <a href="#quick-start"><strong>Quick Start</strong></a>
+</p>
 
 ---
+
+**AetherChat** is a full-stack AI chat product built with **Next.js** and **FastAPI**. It delivers a polished, calm-intelligence chat experience with real-time streaming replies, multi-provider AI routing, and graceful fallback behavior so the app stays useful even when a live provider is unavailable.
+
+> **Live:** [aetherchat-beta.vercel.app](https://aetherchat-beta.vercel.app) &nbsp;|&nbsp; **API:** [aetherchat-api.vercel.app](https://aetherchat-api.vercel.app) &nbsp;|&nbsp; **Health:** [`/health`](https://aetherchat-api.vercel.app/health)
+
+## Overview
+
+AetherChat is designed as a portfolio-grade, production-minded AI assistant: clean UX on the surface, defensive engineering underneath. The frontend streams assistant responses token-by-token through a same-origin Next.js proxy, while the FastAPI backend selects the best available AI provider and falls back safely when needed.
+
+### Key Features
+
+- **Calm-intelligence UI** ? warm editorial visual system, responsive desktop/mobile layout, accessible contrast, keyboard-friendly composer, and smooth motion with reduced-motion support.
+- **Real streaming chat** ? assistant replies stream progressively with typing feedback, Markdown rendering, timestamps, quick prompts, and one-click New Chat reset.
+- **Automatic Groq model fallback** ? tries `llama-3.1-8b-instant` ? `llama-3.3-70b-versatile` ? `openai/gpt-oss-20b` (or a configured `GROQ_MODEL`) for resilient live responses.
+- **Multi-provider AI routing** ? Groq primary, Google Gemini secondary (`GEMINI_API_KEY`), with deterministic provider priority.
+- **Smart Mode resilience** ? when keys are missing or providers fail (quota, timeout, model access, network), AetherChat returns a helpful local fallback instead of a 500.
+- **Safe diagnostics, zero secret leaks** ? provider failures log only safe HTTP status/error type details; API keys are never logged, returned, or placed in URLs.
+- **Validated API contracts** ? Pydantic request validation, clear JSON/stream responses, health reporting with provider state.
+- **Quality gates** ? pytest backend suite, frontend lint/typecheck/build, and CI hygiene checks for secrets, artefacts, and line-ending/encoding rules.
 
 ## Architecture
 
-```text
-Browser (Next.js App Router + React 19)
-   │  POST /api/chat/stream   (same-origin, streamed plain text)
-   ▼
-Next.js route handlers  ──►  FastAPI backend (http://localhost:8000)
-   │                              │
-   │                              ├─ GROQ_API_KEY set?   ──►  Groq API (default llama-3.1-8b-instant)
-   │                              ├─ GEMINI_API_KEY set? ──►  Google Gemini API
-   │                              └─ otherwise / failure  ──►  Smart Mode fallback
-   ▼
-Rendered Markdown reply with mode header (ai | fallback | offline)
+```mermaid
+flowchart LR
+    U[User Browser] --> FE[Next.js App Router\nAetherChat UI]
+    FE -->|POST /api/chat/stream\nsame-origin proxy| NX[Next.js Route Handlers]
+    NX -->|BACKEND_API_URL| API[FastAPI Backend]
+
+    API --> H[/GET /health\nstatus + provider/]
+    API --> C[/POST /api/chat\nPOST /api/chat/stream/]
+
+    C --> D{Provider selection}
+    D -->|GROQ_API_KEY set| GQ[Groq API\nOpenAI-compatible chat completions]
+    GQ -->|model fallback| GM[llama-3.1-8b-instant\n? llama-3.3-70b-versatile\n? openai/gpt-oss-20b]
+    D -->|Groq unavailable/fails\nGEMINI_API_KEY set| GE[Google Gemini API]
+    D -->|no provider / failure| SM[Smart Mode\nlocal graceful fallback]
+
+    GM --> R[Streamed / JSON reply\nmode: ai | fallback]
+    GE --> R
+    SM --> R
+    R --> FE
 ```
-
-- **Frontend** (`frontend/`): Next.js 16 App Router, React 19, TypeScript strict mode, Tailwind CSS v4, `react-markdown`, `lucide-react`.
-- **Backend** (`backend/`): FastAPI, Pydantic v2, `requests`, `python-dotenv`, Uvicorn.
-- **Proxy routes** (`frontend/app/api/chat/`): keep the backend URL server-side via `BACKEND_API_URL` (default `http://localhost:8000`) and translate failures into friendly fallback messages.
-
----
 
 ## Tech Stack
 
-| Layer | Technology |
-| --- | --- |
-| Frontend | Next.js 16.2, React 19.2, TypeScript 5, Tailwind CSS 4, lucide-react, react-markdown |
-| Backend | Python 3.11+, FastAPI, Pydantic 2, Uvicorn, requests, python-dotenv |
-| AI providers | Groq OpenAI-compatible chat completions (`llama-3.1-8b-instant` by default) → Google Gemini REST API (`gemini-2.5-flash`, `gemini-2.0-flash`, `gemini-2.5-flash-lite`) → Smart Mode fallback |
-| Testing | pytest, FastAPI TestClient (`httpx`) |
-| CI | GitHub Actions — hygiene, backend tests, frontend lint, type check, build |
+| Layer | Technologies |
+|---|---|
+| Frontend | Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS 4, react-markdown, lucide-react |
+| Backend | Python 3.11+, FastAPI, Pydantic v2, Uvicorn, requests, python-dotenv |
+| AI Providers | Groq (OpenAI-compatible chat completions) primary; Google Gemini REST API secondary; Smart Mode local fallback |
+| Deployment | Vercel (Next.js frontend + FastAPI Python backend) |
+| Quality / CI | pytest, GitHub Actions (hygiene, backend tests, frontend lint/typecheck/build), custom hygiene script |
 
----
+## Live Deployment
+
+| Service | URL |
+|---|---|
+| Frontend (Live App) | https://aetherchat-beta.vercel.app |
+| Backend API | https://aetherchat-api.vercel.app |
+| Health Check | https://aetherchat-api.vercel.app/health |
+| API Docs (Swagger) | https://aetherchat-api.vercel.app/docs |
 
 ## Quick Start
 
-**Prerequisites:** Python 3.11+ and Node.js 20.9+ (Node 22 recommended).
+### Prerequisites
 
-### 1. Backend
+- Python 3.11+
+- Node.js 20.9+ (Node 22 recommended)
+
+### 1. Run the backend
 
 ```bash
 cd backend
@@ -70,14 +98,15 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate
 # macOS / Linux:
 source .venv/bin/activate
+
 pip install -r requirements-dev.txt
 cp .env.example .env   # optional: add GROQ_API_KEY or GEMINI_API_KEY; leave empty for Smart Mode
 uvicorn app.main:app --reload --port 8000
 ```
 
-The API is now at `http://localhost:8000` (interactive docs at `/docs`, health check at `/health`).
+Backend runs at `http://localhost:8000` (`/docs` for Swagger, `/health` for status).
 
-### 2. Frontend
+### 2. Run the frontend
 
 ```bash
 cd frontend
@@ -85,122 +114,94 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:3000** and start chatting. No API key is required to try the app: without one, replies come from Smart Mode.
+Open http://localhost:3000. The frontend proxies chat requests server-side to `BACKEND_API_URL` (default `http://localhost:8000`).
 
-### Environment variables
+## Environment Variables
 
-Backend (`backend/.env`, see `backend/.env.example`):
+### Backend (`backend/.env`)
 
 | Variable | Required | Default | Purpose |
-| --- | --- | --- | --- |
-| `GROQ_API_KEY` | No | unset | Preferred live provider. Enables Groq chat completions. Leave unset to use Gemini or Smart Mode. |
-| `GROQ_MODEL` | No | `llama-3.1-8b-instant` | Overrides the Groq model. |
-| `GEMINI_API_KEY` | No | unset | Secondary live provider, used when Groq is unset or its request fails. Leave unset for Smart Mode. |
-| `GEMINI_MODEL` | No | tries 3 models | Pins one Gemini model instead of the built-in fallback order. |
-| `CORS_ORIGINS` | No | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated browser origins allowed to call the backend directly. |
-| `STREAM_DELAY_MS` | No | `14` | Per-word delay in the streaming endpoint (set `0` for instant responses). |
+|---|---:|---|---|
+| `GROQ_API_KEY` | No | unset | Enables Groq live AI responses (primary provider). |
+| `GROQ_MODEL` | No | `llama-3.1-8b-instant` | Preferred Groq model; backend falls back to other supported Groq models if inaccessible. |
+| `GEMINI_API_KEY` | No | unset | Enables Gemini responses when Groq is not configured or fails. |
+| `GEMINI_MODEL` | No | built-in Gemini fallback order | Pins a specific Gemini model. |
+| `CORS_ORIGINS` | No | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated allowed browser origins for direct API calls. |
 
-Frontend (optional, server-side only):
+### Frontend (`frontend/.env.local`)
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `BACKEND_API_URL` | `http://localhost:8000` | Base URL the Next.js route handlers use to reach FastAPI. |
+| Variable | Required | Default | Purpose |
+|---|---:|---|---|
+| `BACKEND_API_URL` | No | `http://localhost:8000` | Server-side FastAPI base URL used by Next.js API proxy routes. |
 
-> Never commit real `.env` values. `.env.example` contains placeholders only, and `.gitignore` excludes local environment files.
-
----
+> Use `.env.example` as a template. Never commit real secrets.
 
 ## API Reference
 
-| Method | Path | Description |
-| --- | --- | --- |
-| `GET` | `/` | Service status (`name`, `status`, `docs`). |
-| `GET` | `/health` | Health probe: `{"status": "ok", "service": "AetherChat", "ai_configured": bool, "provider": "groq" \| "gemini" \| "smart"}`. |
-| `POST` | `/api/chat` | JSON reply: `{"response": "...", "mode": "ai" \| "fallback"}`. |
-| `POST` | `/api/chat/stream` | Streams the reply word by word as `text/plain`, with `X-AetherChat-Mode` header. |
-| `POST` | `frontend /api/chat` | Same-origin JSON proxy for the FastAPI chat endpoint. |
-| `POST` | `frontend /api/chat/stream` | Same-origin streaming proxy used by the UI. |
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/health` | Service health + AI configuration/provider status. |
+| `GET` | `/` | Basic service info. |
+| `POST` | `/api/chat` | Non-streaming chat response (`{"message":"..."}` -> `{"response":"...","mode":"ai|fallback"}`). |
+| `POST` | `/api/chat/stream` | Streaming plain-text chat response with `X-AetherChat-Mode` header. |
 
-Example request:
+### Example
 
 ```bash
-curl -X POST http://localhost:8000/api/chat \
+curl -X POST https://aetherchat-api.vercel.app/api/chat \
   -H "Content-Type: application/json" \
-  -d '{"message": "What is Python?"}'
+  -d '{"message":"What is AetherChat?"}'
 ```
 
-Validation rules: `message` must be a non-blank string of at most 4000 characters; otherwise the API returns `422` with details.
-
----
-
-## Testing
+## Testing & Quality
 
 ```bash
-# Backend (runs fully offline with mocked Groq and Gemini clients)
+# Backend tests
 cd backend
-pip install -r requirements-dev.txt
-python -m pytest
+python -m pytest -q
 
-# Frontend
+# Frontend checks
 cd frontend
 npm run lint
 npm run typecheck
 npm run build
-```
 
-The backend suite covers the root and health endpoints (including provider priority), Smart Mode fallback replies, input validation, successful mocked Groq and Gemini calls, Groq-to-Gemini failover, quota exhaustion and network failures, streaming headers, and CORS for the local frontend.
-
-Repository hygiene (run from the root):
-
-```bash
+# Repository hygiene (from repo root)
 python scripts/ci_hygiene.py
 ```
 
-The hygiene check fails on secrets, local `.env` files, dependency or build directories, BOM or CRLF line endings, and nested Git repositories.
+CI runs on GitHub Actions (`.github/workflows/ci.yml`) with three jobs:
+- **Repository hygiene** (secrets/artefacts/encoding/line endings)
+- **Backend tests** (pytest)
+- **Frontend checks** (lint, typecheck, build)
 
----
+## Security Notes
+
+- API keys are read from environment variables only; never hardcoded.
+- Groq/Gemini credentials are sent only in provider-required headers and never logged.
+- Groq failure diagnostics log only safe status/error metadata (no secrets, no auth headers).
+- CORS is configurable via environment (`CORS_ORIGINS`).
+- `.env` files are ignored; `.env.example` contains placeholders only.
+- The app degrades to Smart Mode instead of leaking internals or crashing on provider errors.
 
 ## Project Structure
 
 ```text
-fast-api-chatbot/
-├── .github/workflows/ci.yml      # Hygiene + backend tests + frontend checks
-├── backend/
-│   ├── app/
-│   │   ├── main.py               # FastAPI app, CORS, /health, /
-│   │   ├── routes/chat.py        # /api/chat and /api/chat/stream
-│   │   ├── schemas/chat.py       # Pydantic request/response models
-│   │   └── services/gemini.py    # Groq + Gemini clients and Smart Mode fallback
-│   ├── tests/                    # pytest API suite (mocked AI providers)
-│   ├── .env.example
-│   ├── pytest.ini
-│   └── requirements*.txt
-├── frontend/
-│   ├── app/
-│   │   ├── api/chat/             # Streaming + JSON proxy route handlers
-│   │   ├── globals.css           # Design tokens, typography, motion
-│   │   ├── icon.svg              # AetherChat app icon
-│   │   ├── layout.tsx            # Fonts and metadata
-│   │   └── page.tsx              # Ambient background + ChatBox
-│   ├── components/ChatBox.tsx    # Chat UI
-│   └── types/chat.ts
-├── scripts/ci_hygiene.py
-├── LICENSE
-└── README.md
+.
+??? backend/                 # FastAPI app, provider routing, tests, Vercel config
+?   ??? app/
+?   ?   ??? main.py
+?   ?   ??? routes/chat.py
+?   ?   ??? services/gemini.py
+?   ??? tests/
+?   ??? vercel.json
+??? frontend/                # Next.js App Router UI + API proxy routes
+?   ??? app/
+?   ??? components/
+??? scripts/ci_hygiene.py    # Repository hygiene checks
+??? .github/workflows/ci.yml # CI pipeline
 ```
-
----
-
-## Security Notes
-
-- Secrets are read only from environment variables; `.env` files are git-ignored.
-- Groq keys are sent in the `Authorization: Bearer` header and Gemini keys in the `x-goog-api-key` header — never in query strings or logs.
-- Backend exception handlers return friendly messages and never expose internals.
-- Frontend proxy routes validate payloads, apply request timeouts, and degrade to a readable offline reply.
-- `next.config.ts` disables the `X-Powered-By` header.
-
----
 
 ## License
 
-Released under the [MIT License](LICENSE). © 2026 Sohail-AI-Architect.
+MIT ? see [LICENSE](LICENSE).
