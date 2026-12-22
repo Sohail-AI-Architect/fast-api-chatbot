@@ -30,6 +30,11 @@ logger = logging.getLogger(__name__)
 Provider = Literal["groq", "gemini"]
 
 DEFAULT_GROQ_MODEL = "llama-3.1-8b-instant"
+DEFAULT_GROQ_MODELS = (
+    "llama-3.1-8b-instant",
+    "llama-3.3-70b-versatile",
+    "openai/gpt-oss-20b",
+)
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 DEFAULT_MODELS = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite")
@@ -82,9 +87,17 @@ def is_ai_configured() -> bool:
     return bool(get_configured_providers())
 
 
+def get_groq_models() -> list[str]:
+    """Return Groq model candidates, preferring an explicit env override."""
+    override = os.getenv("GROQ_MODEL", "").strip()
+    if override:
+        return [override]
+    return list(DEFAULT_GROQ_MODELS)
+
+
 def get_groq_model() -> str:
-    """Return the configured Groq model, defaulting to a fast instruction model."""
-    return os.getenv("GROQ_MODEL", "").strip() or DEFAULT_GROQ_MODEL
+    """Return the primary configured Groq model."""
+    return get_groq_models()[0]
 
 
 def get_models() -> list[str]:
@@ -210,6 +223,24 @@ def _extract_groq_text(response: requests.Response) -> str:
     return ""
 
 
+def _safe_groq_error_detail(response: requests.Response) -> str:
+    """Extract a non-secret error summary from a Groq error response."""
+    try:
+        data = response.json()
+    except ValueError:
+        return "unreadable_error_body"
+    if not isinstance(data, dict):
+        return "unreadable_error_body"
+    error = data.get("error")
+    if isinstance(error, dict):
+        err_type = error.get("type") or error.get("code") or "unknown_error"
+        message = error.get("message") or ""
+        # Keep only a short, non-secret summary.
+        safe_message = " ".join(str(message).split())[:120]
+        return f"{err_type}: {safe_message}" if safe_message else str(err_type)
+    return "unknown_error"
+
+
 def call_groq_api(prompt: str, retries: int = MAX_RETRIES) -> tuple[str, bool]:
     """Call Groq's OpenAI-compatible chat completions endpoint.
 
@@ -224,41 +255,53 @@ def call_groq_api(prompt: str, retries: int = MAX_RETRIES) -> tuple[str, bool]:
         "Content-Type": "application/json",
         "Authorization": f"Bearer {api_key}",
     }
-    payload = {
-        "model": get_groq_model(),
-        "messages": [
-            {"role": "system", "content": SYSTEM_INSTRUCTION},
-            {"role": "user", "content": prompt},
-        ],
-        "temperature": 0.7,
-        "max_tokens": 1024,
-    }
-
     attempts = max(1, retries)
-    for attempt in range(attempts):
-        try:
-            response = requests.post(
-                GROQ_API_URL,
-                headers=headers,
-                json=payload,
-                timeout=REQUEST_TIMEOUT_SECONDS,
-            )
-        except requests.exceptions.RequestException:
+    for model in get_groq_models():
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": SYSTEM_INSTRUCTION},
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": 0.7,
+            "max_tokens": 1024,
+        }
+        for attempt in range(attempts):
+            try:
+                response = requests.post(
+                    GROQ_API_URL,
+                    headers=headers,
+                    json=payload,
+                    timeout=REQUEST_TIMEOUT_SECONDS,
+                )
+            except requests.exceptions.Timeout:
+                logger.warning("Groq API error: timeout after %ss model=%s (attempt %s/%s)", REQUEST_TIMEOUT_SECONDS, model, attempt + 1, attempts)
+                if attempt < attempts - 1:
+                    time.sleep(0.4 * (attempt + 1))
+                continue
+            except requests.exceptions.RequestException as exc:
+                logger.warning("Groq API error: network_error %s model=%s (attempt %s/%s)", type(exc).__name__, model, attempt + 1, attempts)
+                if attempt < attempts - 1:
+                    time.sleep(0.4 * (attempt + 1))
+                continue
+
+            if response.status_code == 200:
+                text = _extract_groq_text(response)
+                if text:
+                    return text, True
+                logger.warning("Groq API error: HTTP 200 but response contained no usable text model=%s", model)
+                break
+
+            logger.warning("Groq API error: HTTP %s - %s (model=%s)", response.status_code, _safe_groq_error_detail(response), model)
+
+            # Wrong/inaccessible model: try next configured model. Auth/rate-limit: stop.
+            if response.status_code == 404:
+                break
+            if response.status_code in {400, 401, 403, 429, 503}:
+                return "", False
+
             if attempt < attempts - 1:
                 time.sleep(0.4 * (attempt + 1))
-            continue
-
-        if response.status_code == 200:
-            text = _extract_groq_text(response)
-            if text:
-                return text, True
-            break
-
-        if response.status_code in {400, 401, 403, 404, 429, 503}:
-            break
-
-        if attempt < attempts - 1:
-            time.sleep(0.4 * (attempt + 1))
 
     return "", False
 
