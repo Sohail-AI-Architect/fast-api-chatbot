@@ -29,6 +29,9 @@ frontend/next-env.d.ts
 frontend/*.tsbuildinfo
 frontend/coverage/
 
+# Vercel local link metadata
+.vercel/
+
 # Editors, OS and logs
 .DS_Store
 Thumbs.db

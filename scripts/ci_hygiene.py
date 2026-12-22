@@ -32,6 +32,7 @@ SKIP_DIRS = {
     "build",
     "coverage",
     ".turbo",
+    ".vercel",
 }
 
 REQUIRED_PATHS = [
@@ -49,6 +50,7 @@ REQUIRED_PATHS = [
     "backend/requirements-dev.txt",
     "backend/.env.example",
     "backend/pytest.ini",
+    "backend/vercel.json",
     "frontend/package.json",
     "frontend/package-lock.json",
     "frontend/app/page.tsx",
@@ -79,6 +81,7 @@ FORBIDDEN_DIR_NAMES = {
     ".ruff_cache",
     "coverage",
     ".turbo",
+    ".vercel",
 }
 
 # Credential shapes. Placeholder-looking matches are ignored.
