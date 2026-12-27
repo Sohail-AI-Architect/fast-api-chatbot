@@ -14,9 +14,9 @@
 </p>
 
 <p align="center">
-  <a href="https://aetherchat-beta.vercel.app"><strong>Live App</strong></a> ?
-  <a href="https://aetherchat-api.vercel.app/health"><strong>API Health</strong></a> ?
-  <a href="https://aetherchat-api.vercel.app/docs"><strong>API Docs</strong></a> ?
+  <a href="https://aetherchat-beta.vercel.app"><strong>Live App</strong></a> ·
+  <a href="https://aetherchat-api.vercel.app/health"><strong>API Health</strong></a> ·
+  <a href="https://aetherchat-api.vercel.app/docs"><strong>API Docs</strong></a> ·
   <a href="#quick-start"><strong>Quick Start</strong></a>
 </p>
 
@@ -26,20 +26,26 @@
 
 > **Live:** [aetherchat-beta.vercel.app](https://aetherchat-beta.vercel.app) &nbsp;|&nbsp; **API:** [aetherchat-api.vercel.app](https://aetherchat-api.vercel.app) &nbsp;|&nbsp; **Health:** [`/health`](https://aetherchat-api.vercel.app/health)
 
+## Try the demo
+
+Compare a streamed answer with the deterministic Smart Mode response. The API reference documents both response formats and the fallback behavior.
+
+[Open the demo](https://aetherchat-beta.vercel.app) · [Inspect CI runs](https://github.com/Sohail-AI-Architect/fast-api-chatbot/actions)
+
 ## Overview
 
 AetherChat is designed as a portfolio-grade, production-minded AI assistant: clean UX on the surface, defensive engineering underneath. The frontend streams assistant responses token-by-token through a same-origin Next.js proxy, while the FastAPI backend selects the best available AI provider and falls back safely when needed.
 
 ### Key Features
 
-- **Calm-intelligence UI** ? warm editorial visual system, responsive desktop/mobile layout, accessible contrast, keyboard-friendly composer, and smooth motion with reduced-motion support.
-- **Real streaming chat** ? assistant replies stream progressively with typing feedback, Markdown rendering, timestamps, quick prompts, and one-click New Chat reset.
-- **Automatic Groq model fallback** ? tries `llama-3.1-8b-instant` ? `llama-3.3-70b-versatile` ? `openai/gpt-oss-20b` (or a configured `GROQ_MODEL`) for resilient live responses.
-- **Multi-provider AI routing** ? Groq primary, Google Gemini secondary (`GEMINI_API_KEY`), with deterministic provider priority.
-- **Smart Mode resilience** ? when keys are missing or providers fail (quota, timeout, model access, network), AetherChat returns a helpful local fallback instead of a 500.
-- **Safe diagnostics, zero secret leaks** ? provider failures log only safe HTTP status/error type details; API keys are never logged, returned, or placed in URLs.
-- **Validated API contracts** ? Pydantic request validation, clear JSON/stream responses, health reporting with provider state.
-- **Quality gates** ? pytest backend suite, frontend lint/typecheck/build, and CI hygiene checks for secrets, artefacts, and line-ending/encoding rules.
+- **Calm-intelligence UI** — warm editorial visual system, responsive desktop/mobile layout, accessible contrast, keyboard-friendly composer, and smooth motion with reduced-motion support.
+- **Real streaming chat** — assistant replies stream progressively with typing feedback, Markdown rendering, timestamps, quick prompts, and one-click New Chat reset.
+- **Automatic Groq model fallback** — tries `llama-3.1-8b-instant` → `llama-3.3-70b-versatile` → `openai/gpt-oss-20b` (or a configured `GROQ_MODEL`) for resilient live responses.
+- **Multi-provider AI routing** — Groq primary, Google Gemini secondary (`GEMINI_API_KEY`), with deterministic provider priority.
+- **Smart Mode resilience** — when keys are missing or providers fail (quota, timeout, model access, network), AetherChat returns a helpful local fallback instead of a 500.
+- **Safe diagnostics, zero secret leaks** — provider failures log only safe HTTP status/error type details; API keys are never logged, returned, or placed in URLs.
+- **Validated API contracts** — Pydantic request validation, clear JSON/stream responses, health reporting with provider state.
+- **Quality gates** — pytest backend suite, frontend lint/typecheck/build, and CI hygiene checks for secrets, artefacts, and line-ending/encoding rules.
 
 ## Architecture
 
@@ -54,7 +60,7 @@ flowchart LR
 
     C --> D{Provider selection}
     D -->|GROQ_API_KEY set| GQ[Groq API\nOpenAI-compatible chat completions]
-    GQ -->|model fallback| GM[llama-3.1-8b-instant\n? llama-3.3-70b-versatile\n? openai/gpt-oss-20b]
+    GQ -->|model fallback| GM[llama-3.1-8b-instant\n→ llama-3.3-70b-versatile\n→ openai/gpt-oss-20b]
     D -->|Groq unavailable/fails\nGEMINI_API_KEY set| GE[Google Gemini API]
     D -->|no provider / failure| SM[Smart Mode\nlocal graceful fallback]
 
@@ -82,6 +88,18 @@ flowchart LR
 | Backend API | https://aetherchat-api.vercel.app |
 | Health Check | https://aetherchat-api.vercel.app/health |
 | API Docs (Swagger) | https://aetherchat-api.vercel.app/docs |
+
+<details>
+<summary>Blank configuration checklist</summary>
+
+Copy only the settings you need into local environment files. Keep credentials outside Git.
+
+| Template | Variable | Local value |
+| --- | --- | --- |
+| [backend/.env.example](backend/.env.example) | `GROQ_API_KEY` | |
+| [backend/.env.example](backend/.env.example) | `GEMINI_API_KEY` | |
+
+</details>
 
 ## Quick Start
 
@@ -186,22 +204,14 @@ CI runs on GitHub Actions (`.github/workflows/ci.yml`) with three jobs:
 
 ## Project Structure
 
-```text
-.
-??? backend/                 # FastAPI app, provider routing, tests, Vercel config
-?   ??? app/
-?   ?   ??? main.py
-?   ?   ??? routes/chat.py
-?   ?   ??? services/gemini.py
-?   ??? tests/
-?   ??? vercel.json
-??? frontend/                # Next.js App Router UI + API proxy routes
-?   ??? app/
-?   ??? components/
-??? scripts/ci_hygiene.py    # Repository hygiene checks
-??? .github/workflows/ci.yml # CI pipeline
-```
+| Path | Responsibility |
+| --- | --- |
+| `backend/app` | FastAPI routes and provider clients |
+| `backend/tests` | Backend regression tests |
+| `frontend/app` | Pages and API proxy |
+| `frontend/components` | Chat interface |
+| `scripts/ci_hygiene.py` | Repository hygiene checks |
 
 ## License
 
-MIT ? see [LICENSE](LICENSE).
+MIT · see [LICENSE](LICENSE).
